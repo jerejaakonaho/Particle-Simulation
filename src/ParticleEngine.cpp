@@ -16,9 +16,9 @@
 
 struct ParticleEngine::Impl {
     // Performance affecting parameters
-    const int particleCount{5000};
-    const float radius{5.f};
-    const float speed{300.f};
+    static constexpr int particleCount{30000};
+    static constexpr float radius{1.5f};
+    static constexpr float speed{30.f};
     sf::Color color{sf::Color::White};
     // GPU Vectors
     const int vertexCount{particleCount * 6};
@@ -33,7 +33,7 @@ struct ParticleEngine::Impl {
     std::vector<float> dirX;
     std::vector<float> dirY;
 
-    // Index based link list for spatial grid
+    // Index based linked list for spatial grid
     std::vector<int> gridHeads{};
     std::vector<int> nextParticle{};
     int columns{};
@@ -44,6 +44,7 @@ struct ParticleEngine::Impl {
     bool initTexture(const std::filesystem::path &fileName, sf::Texture &circleTexture) {
         return circleTexture.loadFromFile(fileName);
     }
+
     void initializeCircles(int windowHeight, int windowWidth, const sf::Texture& texture) {
         posX.resize(particleCount);
         posY.resize(particleCount);
@@ -55,7 +56,7 @@ struct ParticleEngine::Impl {
 
 
         // Grid variables:
-        cellSize = radius * 2.0f;
+        cellSize = radius * 2.1f; // 2.1 instead of 2.0 to make it a little bigger than a circle itself.
         columns = static_cast<int>(std::ceil(windowWidth / cellSize));
         rows = static_cast<int>(std::ceil(windowHeight / cellSize));
         gridHeads.resize(columns * rows, -1);
@@ -77,8 +78,6 @@ struct ParticleEngine::Impl {
         std::uniform_real_distribution<float> angleDist(0.f, 360.f);
 
         for (size_t i{}; i < particleCount; i++) {
-            posX[i] = xDist(gen);
-            posY[i] = yDist(gen);
             sf::Angle angle = sf::degrees(angleDist(gen));
             dirX[i] = std::cos(angle.asRadians()) * speed;
             dirY[i] = std::sin(angle.asRadians()) * speed;
@@ -167,50 +166,53 @@ struct ParticleEngine::Impl {
         }
     }
 
-    void handleCollisionsWithSpatialGrid() {
-        float radiusSum = radius + radius;
-        float radiusSumSquared = radiusSum * radiusSum;
+    // Helper for handleCollisionsWithSpatialGrid()
+    inline void handleCellCollision(int i, int head, float radiusSum, float radiusSumSquared) {
+        int j = head;
+        while (j != -1) {
+            handleParticleCollision(i, j, radiusSum, radiusSumSquared);
+            j = nextParticle[j];
+        }
+    }
 
-        // Go through the grid
+    void handleCollisionsWithSpatialGrid() {
+        static constexpr float radiusSum = radius + radius;
+        static constexpr float radiusSumSquared = radiusSum * radiusSum;
+
+        // Neighbor offsets (E, SW, S, SE)
+        constexpr std::array<std::pair<int, int>, 4> offsets {{
+            {1,0}, {-1, 1}, {0, 1}, {1, 1}
+        }};
+
         for (size_t y{}; y < rows; ++y) {
             for (size_t x{}; x < columns; ++x) {
-                int cell = y * columns + x;
-                int current_i = gridHeads[cell];
+                const int cell = y * columns + x;
+                int current_i{gridHeads[cell]};
+
+                if (current_i == -1) continue;
+
+                std::array<int, 4> neighborHeads;
+                int neighborCount{0};
+                for (const auto& [dx, dy] : offsets) {
+                    int nx = x + dx;
+                    int ny = y + dy;
+                    if (nx >= 0 && nx < columns && ny < rows) {
+                        neighborHeads[neighborCount++] = gridHeads[ny * columns + nx];
+                    }
+                }
 
                 while (current_i != -1) {
-                    // Check collisions in the same cell
-                    int current_j = nextParticle[current_i];
-                    while (current_j != -1) {
-                        handleParticleCollision(current_i, current_j, radiusSum, radiusSumSquared);
-                        current_j = nextParticle[current_j];
-                    }
-                    // Determine the amount of neighbours, all cells look only for half of neighbours so there is no needless overlapping (east, sw, s and se directions)
-                    int neighbours[4];
-                    int neighbourCount{};
+                    // Same sell collisions
+                    handleCellCollision(current_i, nextParticle[current_i], radiusSum, radiusSumSquared);
 
-                    // East
-                    if (x + 1 < columns) { neighbours[neighbourCount++] = cell + 1; }
-                    // South West
-                    if (y + 1 < rows && x - 1 >= 0) { neighbours[neighbourCount++] = cell + columns - 1; }
-                    // South
-                    if (y + 1 < rows) { neighbours[neighbourCount++] = cell + columns; }
-                    // South East
-                    if (y + 1 < rows && x + 1 < columns) { neighbours[neighbourCount++] = cell + columns + 1; }
-
-                    for (size_t n{0}; n < neighbourCount; ++n) {
-                        int neighborCell = neighbours[n];
-                        int neighbor_j = gridHeads[neighborCell];
-
-                        while (neighbor_j != -1) {
-                            handleParticleCollision(current_i, neighbor_j, radiusSum, radiusSumSquared);
-                            neighbor_j = nextParticle[neighbor_j];
-                        }
+                    // Neighbor cell collisions
+                    for (int n{}; n < neighborCount; ++n) {
+                        handleCellCollision(current_i, neighborHeads[n], radiusSum, radiusSumSquared);
                     }
                     current_i = nextParticle[current_i];
                 }
             }
         }
-
     }
 
     void handleWallCollision(int windowHeight, int windowWidth, size_t i) {
@@ -283,7 +285,7 @@ ParticleEngine::ParticleEngine(ParticleEngine&& move) noexcept = default;
 ParticleEngine& ParticleEngine::operator=(ParticleEngine&& move) noexcept = default;
 
 void ParticleEngine::CircleLoop(int windowHeight, int windowWidth, float dt) {
-    pImpl->optimizedCircleLoop(windowHeight, windowWidth, dt);
+    pImpl->CircleLoop(windowHeight, windowWidth, dt);
 }
 
 
