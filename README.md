@@ -5,12 +5,18 @@ A fast C++ particle simulation, that has particles with collision physics. The p
 
 <img width="50%" alt="particlesimdemo" src="https://github.com/user-attachments/assets/56da33e8-456a-4456-ae87-2c9c7180209e" />
 
+<img width="400" alt="30 000 particles, 400x400 crop of the 1000x1000 window" src="assets/demo.gif" />
+
+*Current version: 30 000 particles (400 × 400 crop of the 1000 × 1000 window).*
+
 # Tech stack:
 - SFML 3.1.0
 - C++17
 - CMake
 
 ## Benchmark History
+
+Test machine: Intel Core i5-11400F, 16 GB RAM, NVIDIA RTX 3080, VSync off. All versions below were measured with the same parameters (5000 circles).
 
 ### Version 1: Brute-Force & Object-Oriented, objective was to make it work
 
